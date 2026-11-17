@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.gravitydrift.neonskyway'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.gravitydrift.neonskyway'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // the game is one big HTML file: keep it uncompressed so it loads straight from the APK
+    androidResources {
+        noCompress 'html'
+    }
+}
+// no dependencies: the app uses only the Android system WebView
