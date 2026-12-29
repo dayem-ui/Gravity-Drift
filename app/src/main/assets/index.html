@@ -482,9 +482,9 @@ body.lite #settings { background: #110829; }
       <div class="set-page on" data-page="gfx">
         <div class="set-row wide"><div class="set-txt"><b>Quality</b><small id="gfxNote"></small></div><div class="seg" data-opt="gfx"><button data-v="auto">AUTO</button><button data-v="low">LOW</button><button data-v="med">MED</button><button data-v="high">HIGH</button></div></div>
         <div class="set-row" data-need="2"><div class="set-txt"><b>Shadows</b><small>Cars, trees and walls cast shadows</small><em class=need></em></div><div class="seg" data-opt="shadows"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
-        <div class="set-row" data-need="1"><div class="set-txt"><b>Car reflections</b><small>The paint mirrors the track</small><em class=need></em></div><div class="seg" data-opt="reflect"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
+        <div class="set-row" data-need="fx"><div class="set-txt"><b>Car reflections</b><small>The paint mirrors the track</small><em class=need></em></div><div class="seg" data-opt="reflect"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
         <div class="set-row" data-need="2"><div class="set-txt"><b>Road depth</b><small>Cracks and bumps look carved in</small><em class=need></em></div><div class="seg" data-opt="pom"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
-        <div class="set-row" data-need="1"><div class="set-txt"><b>Lamp and blast light</b><small>Street lamps and explosions light the car</small><em class=need></em></div><div class="seg" data-opt="lamps"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
+        <div class="set-row" data-need="fx"><div class="set-txt"><b>Lamp and blast light</b><small>Street lamps and explosions light the car</small><em class=need></em></div><div class="seg" data-opt="lamps"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
         <div class="set-row" data-need="1"><div class="set-txt"><b>Wet road and waves</b><small>Rain puddles at night, moving sea</small><em class=need></em></div><div class="seg" data-opt="wet"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
         <div class="set-row"><div class="set-txt"><b>FPS counter</b><small>Shows the speed of the game on screen</small></div><div class="seg" data-opt="fps"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
       </div>
@@ -4988,13 +4988,15 @@ function buildTrack(stage) {
 const Opt = (() => {
   // phones start with tilt steering + auto accelerate; computers start with keys / buttons
   const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const KEY = 'gdns_opts_v1', def = { gfx: 'auto', glow: true, particles: 2, lines: true, shake: true, sens: 5, music: true, sfx: true, fps: true, reflect: true, shadows: true, pom: true, lamps: true, wet: true, blur: true, rays: true, haze: true, smoke: true, ctrl: phone ? 'tilt' : 'buttons', autoGas: phone, tiltInv: false, mobDef: false };
+  const KEY = 'gdns_opts_v1', def = { gfx: 'auto', glow: true, particles: 2, lines: true, shake: true, sens: 5, music: true, sfx: true, fps: true, reflect: true, shadows: true, pom: true, lamps: true, wet: true, blur: true, rays: true, haze: true, smoke: true, mobFx: false, ctrl: phone ? 'tilt' : 'buttons', autoGas: phone, tiltInv: false, mobDef: false };
   const o = Object.assign({}, def);
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') for (const k in def) if (typeof s[k] === typeof def[k]) o[k] = s[k]; } catch (e) { }
   if (!['auto', 'low', 'med', 'high'].includes(o.gfx)) o.gfx = 'auto';
   if (o.ctrl !== 'tilt') o.ctrl = 'buttons';
   if (phone && !o.mobDef) { o.ctrl = 'tilt'; o.autoGas = true; }      // one-time switch for settings saved before tilt became the phone default
   o.mobDef = true;
+  if (phone && !o.mobFx) { o.pom = o.blur = o.smoke = o.rays = o.haze = o.wet = false; }      // phones start with the heaviest extras off; each can be switched on in Settings
+  o.mobFx = true;
   o.particles = clamp(Math.round(o.particles), 0, 2) || 0; o.sens = clamp(Math.round(o.sens), 1, 10) || 5;
   o.save = () => { try { const d = {}; for (const k in def) d[k] = o[k]; localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { } };
   return o;
@@ -7239,13 +7241,14 @@ function boot() {
     if (!fxAdded) { fxAdded = true; scene.add(flashL, lampL[0], lampL[1]); }
     const hi = quality > 1, sh = hi && Opt.shadows;
     DetailU.pom.value.x = hi && Opt.pom ? 1 : 0;
-    flashL.visible = lampL[0].visible = lampL[1].visible = quality > 0 && Opt.lamps;
+    flashL.visible = lampL[0].visible = lampL[1].visible = Opt.lamps && (quality > 1 || (quality > 0 && !isTouch));
     if (!W) return;
     DetailU.wet.value = stage && stage.id === 'night' && Opt.wet ? 1 : 0;
     W.sun.castShadow = sh;
-    for (let k = 1; k < W.suns.length; k++) W.suns[k].visible = sh;
+    const casc = sh && !isTouch;                                 // phones keep one shadow map (cars only); the three cascades are for PC
+    for (let k = 1; k < W.suns.length; k++) W.suns[k].visible = casc;
     // with cascades the scenery can afford to cast shadows too (trees, rocks, walls, towers, gates)
-    W.root.traverse(o => { if (o.isMesh && !o.receiveShadow && !o.isSprite) { const m = o.userData.hiMat || o.material; if (m && !m.transparent && (m.isMeshStandardMaterial || m.isMeshLambertMaterial)) o.castShadow = hi; } });
+    W.root.traverse(o => { if (o.isMesh && !o.receiveShadow && !o.isSprite) { const m = o.userData.hiMat || o.material; if (m && !m.transparent && (m.isMeshStandardMaterial || m.isMeshLambertMaterial)) o.castShadow = casc; } });
   }
   /* Every 8th frame: small props (trees, rocks, lamps...) further than the level's draw distance are switched off, and rival
      cars further than about 100 m swap to their light model (they are a few pixels tall there). */
@@ -7254,27 +7257,43 @@ function boot() {
     if (!W) return;
     const far = [450, 700, 1000][quality], cp = camera.position;
     for (const c of W.props) { if (c.userData.propR > 14) continue; const bs = c.boundingSphere; c.visible = _cullV.copy(bs.center).add(c.position).distanceTo(cp) - bs.radius < far; }
-    if (quality > 0) { let made = false; for (const a of AIs) { const d = a.car.root.position.distanceTo(cp), want = d > (a.car.liteOn ? 85 : 105); if (want !== !!a.car.liteOn && !(want && !a.car.lite && made)) { if (want && !a.car.lite) made = true; setCarLite(a.car, want); } } }
+    if (quality > 0) {
+      // PC: detailed up to about 100 m. Phone: only the nearest 2 (MED) or 3 (HIGH) rivals, and only when close.
+      const lim = isTouch ? (quality > 1 ? 60 : 45) : 105, maxHd = isTouch ? (quality > 1 ? 3 : 2) : 99; let made = false, hd = 0;
+      for (const a of AIs) a._cd = a.car.root.position.distanceTo(cp);
+      for (const a of (isTouch ? AIs.slice().sort((x, y) => x._cd - y._cd) : AIs)) {
+        let want = a._cd > (a.car.liteOn ? lim * 0.82 : lim) || hd >= maxHd; if (!want) hd++;
+        if (want !== !!a.car.liteOn && !(want && !a.car.lite && made)) { if (want && !a.car.lite) made = true; setCarLite(a.car, want); }
+      }
+    }
   }
   function flashAt(pos, hex, size) { if (!flashL.visible) return; flashL.position.copy(pos); flashL.position.y += 1.6; flashL.color.set(hex); flashL.intensity = Math.max(flashL.intensity, 1400 * size); }
   function blastAt(pos, hex, size) { flashAt(pos, hex, size); smokeAt(pos, 1.6 * size, 5.5 * size, 2.8, 0.85, 0x3a3532, 2.2); }
   function applyLite() {
-    const on = quality === 0, S = carShared(), paint = on ? S.mBodyStd : S.mBody;
-    for (const a of AIs) { setCarLite(a.car, on); a.car.full[0].material = paint; }
+    const on = quality === 0, plain = on || (isTouch && quality === 1), S = carShared(), paint = plain ? S.mBodyStd : S.mBody;      // phone MED keeps the cheap materials
+    for (const a of AIs) { setCarLite(a.car, on || isTouch); a.car.full[0].material = paint; }      // phones: rivals start light, the nearest few are switched to full detail in cullFar
     if (playerCar) playerCar.full[0].material = paint;
-    if (W) setWorldLite(on);
+    if (W) setWorldLite(plain);
   }
   /* ---- live reflections: a small cube camera rides with the player's car and repaints the surroundings every few frames ---- */
-  let cubeRT = null, cubeCam = null, reflN = 0, reflOn = false;
+  let cubeRT = null, cubeCam = null, reflN = 0, reflF = 0, reflOn = false;
   function updateReflections() {
-    const S = carShared(), want = Opt.reflect && quality > 0 && !!playerCar;
+    const S = carShared(), want = Opt.reflect && (quality > 1 || (quality > 0 && !isTouch)) && !!playerCar;
     if (!want) { if (reflOn) { reflOn = false; S.mBody.envMap = null; S.mGlass.envMap = null; S.mBody.needsUpdate = S.mGlass.needsUpdate = true; } return; }
-    if (reflN++ % (quality > 1 ? 4 : 10)) return;                 // HIGH: every 4th frame · MEDIUM: every 10th
+    if (reflN++ % (isTouch ? 3 : quality > 1 ? 1 : 2)) return;
+    // The six sides of the reflection are repainted one at a time, spread over several frames, so no single frame pays for all six.
     try {
-      if (!cubeRT) { cubeRT = new THREE.WebGLCubeRenderTarget(quality > 1 ? 128 : 64, { type: THREE.HalfFloatType }); cubeCam = new THREE.CubeCamera(0.6, 320, cubeRT); }     // reflections only need what is near the car
+      const first = !cubeRT;
+      if (first) { cubeRT = new THREE.WebGLCubeRenderTarget(quality > 1 && !isTouch ? 128 : 64, { type: THREE.HalfFloatType }); cubeCam = new THREE.CubeCamera(0.6, 320, cubeRT); }     // reflections only need what is near the car
       cubeCam.position.copy(playerCar.root.position); cubeCam.position.y += 1.0; cubeCam.updateMatrixWorld(true);
       const sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; playerCar.root.visible = false;
-      cubeCam.update(renderer, scene);
+      if (first) cubeCam.update(renderer, scene);
+      else {
+        const face = reflF++ % 6, rt0 = renderer.getRenderTarget(), tm = renderer.toneMapping;
+        renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(cubeRT, face); renderer.render(scene, cubeCam.children[face]);
+        renderer.setRenderTarget(rt0); renderer.toneMapping = tm;
+        if (face === 5) cubeRT.texture.needsPMREMUpdate = true;      // the blurred copy used by the paint is rebuilt once per full turn
+      }
       playerCar.root.visible = true; renderer.shadowMap.autoUpdate = sh;
       if (!reflOn) { reflOn = true; S.mBody.envMap = cubeRT.texture; S.mGlass.envMap = cubeRT.texture; S.mBody.needsUpdate = S.mGlass.needsUpdate = true; }
     } catch (e) { Opt.reflect = false; if (playerCar) playerCar.root.visible = true; }
@@ -7448,6 +7467,7 @@ void main() { float e = 1.0 / 128.0; vec2 s = texture2D(tPrev, vUv).rg;
     composer.addPass(new RenderPass(scene, camera));
     try { fxPass = makeFxPass(); composer.addPass(fxPass); } catch (e) { fxPass = null; }
     bloom = new UnrealBloomPass(new THREE.Vector2(sz.x / 2, sz.y / 2), 0.42, 0.55, 1.0);
+    if (isTouch) { const bs = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bs(w * 0.5, h * 0.5); }      // phones: the glow is built at a quarter of the screen size
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
   } catch (e) { composer = null; }
@@ -7458,7 +7478,7 @@ void main() { float e = 1.0 / 128.0; vec2 s = texture2D(tPrev, vUv).rg;
     bloomOn = !!composer && Opt.glow && (quality > 0 || (Opt.gfx !== 'auto' && !lockQuality));
     fxOn = !!composer && !!fxPass && (Opt.blur || Opt.rays || Opt.haze || Opt.smoke) && (quality > 1 || (quality > 0 && !isTouch));      // phones: HIGH only
     if (fxPass) fxPass.enabled = fxOn; if (bloom) bloom.enabled = bloomOn;
-    headlight.visible = underglow.visible = quality > 0;        // LOW drops the two per-pixel car lights (the road beam decal stays)
+    headlight.visible = quality > 0; underglow.visible = quality > 1 || (quality > 0 && !isTouch);        // LOW drops the two per-pixel car lights (the road beam decal stays)
     document.body.classList.toggle('lite', quality < 2);
     applyLite();
     document.body.classList.toggle('show-fps', Opt.fps);
